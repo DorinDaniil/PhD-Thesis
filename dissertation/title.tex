@@ -7,7 +7,14 @@
 \vspace{0pt plus4fill} %число перед fill = кратность относительно некоторого расстояния fill, кусками которого заполнены пустые места
 
 \begin{flushright}
-На правах рукописи
+На правах рукописи%
+\ifnumequal{\value{showperssign}}{0}{}{%
+    \IfFileExists{images/personal-signature-scan.png}{%
+        % блок нулевого размера: подпись не сдвигает остальные элементы титула
+        \makebox[0pt][r]{\raisebox{-1.88cm}[0pt][0pt]{%
+            \includegraphics[height=1.45cm]{personal-signature-scan.png}}}%
+    }{}%
+}
 %\textsl {УДК \thesisUdk}
 \end{flushright}
 %
