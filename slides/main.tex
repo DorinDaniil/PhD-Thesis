@@ -1,0 +1,787 @@
+\documentclass[10pt,aspectratio=43]{beamer}
+\beamertemplatenavigationsymbolsempty
+\setbeamertemplate{footline}[frame number]
+\usefonttheme[onlymath]{serif}
+\setbeamersize{text margin left=0.6cm, text margin right=0.6cm}
+\setbeamerfont{frametitle}{size=\Large}
+\setbeamertemplate{itemize items}[triangle]
+\setbeamertemplate{enumerate items}[default]
+
+\usepackage[utf8]{inputenc}
+\usepackage[english,russian]{babel}
+\usepackage{amssymb,amsfonts,amsmath,mathtext}
+\usepackage{subfig}
+\usepackage{array}
+\usepackage{bm}
+\usepackage{multicol}
+\usepackage{hyperref}
+\usepackage{hhline}
+\usepackage{subcaption}
+\usepackage{accents}
+\usepackage{booktabs}
+\usepackage{colortbl}
+\usepackage{mathtools}
+\usepackage{graphicx}
+\usepackage{adjustbox}
+\usepackage{ragged2e}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,overlay-beamer-styles}
+
+\input{newcommands}
+\DeclareMathOperator{\spn}{span}
+\DeclareMathOperator{\tr}{tr}
+
+% Цвет структуры стандартной темы beamer (синий заголовков).
+\definecolor{sblue}{rgb}{0.2,0.2,0.7}
+% Заголовок внутри слайда: цвет темы, без плашки и тени.
+\newcommand{\shead}[1]{\vspace{3pt}{\color{sblue}\large #1}\par\vspace{2pt}}
+% Вывод слайда: обычный текст, прижатый к нижнему краю.
+\newcommand{\takeaway}[1]{\par\vfill{\justifying #1\par}}
+% Понятие слева в колонке фиксированной ширины, определение справа в одну строку.
+\newcommand{\dterm}[1]{\makebox[2.25cm][l]{{\usebeamercolor[fg]{description item}\usebeamerfont{description item}#1}}}
+
+% Цвета отображений как на рисунке касательного пространства.
+\definecolor{logc}{RGB}{0,0,220}
+\definecolor{expc}{RGB}{210,0,0}
+\definecolor{geoc}{RGB}{0,140,0}
+% Цвета трех осей работы: время, пространство, модальности.
+\definecolor{ctime}{RGB}{204,102,0}
+\definecolor{cspace}{RGB}{0,125,95}
+\definecolor{cmod}{RGB}{125,40,160}
+% Акцентный цвет для ключевой части формулы; используется редко.
+\definecolor{accent}{RGB}{204,102,0}
+\newcommand{\hl}[1]{{\color{accent}#1}}
+\usepackage[hyperlink]{qrcode}
+% Светлая заливка лучшей строки таблицы тем же акцентом.
+\newcommand{\bestrow}{\rowcolor{accent!12}}
+
+\title[Пространственно-временные методы декодирования сигналов]{Пространственно-временные методы декодирования сигналов высокой размерности в условиях ограниченного объема выборки}
+\author[Д.\,Д.~Дорин]{Даниил Дмитриевич Дорин}
+\institute{Диссертация на соискание ученой степени\\
+кандидата физико-математических наук\\[2pt]
+1.2.1~--- Искусственный интеллект и машинное обучение\\[2pt]
+Научный руководитель: к.ф.-м.н. А.\,В.~Грабовой}
+\date{Москва~--- 2026}
+
+\begin{document}
+
+\begin{frame}
+\thispagestyle{empty}
+\maketitle
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}[t]{\large Пространственно-временные методы декодирования}
+\justifying
+Исследуется задача декодирования: сигнал задан многоканальными измерениями, он порожден стимулом, требуется восстановить стимул по измерениям. Выборка \textcolor{sblue}{ограничена}, а сигнал \textcolor{cspace}{избыточен по пространству} и \textcolor{ctime}{запаздывает во времени} относительно стимула.
+
+\shead{Задача}
+Построить отображение декодирования, опирающееся на \textcolor{ctime}{временную}, \textcolor{cspace}{пространственную} и \textcolor{cmod}{межмодальную} структуру сигнала.
+
+\shead{Метод решения}
+\begin{enumerate}
+\justifying
+    \item \textcolor{ctime}{Время:} лаг оценивается по ошибке прогноза сигнала по стимулу.
+    \item \textcolor{cspace}{Пространство:} отбор информативных каналов, ковариация как точка риманова многообразия.
+    \item \textcolor{cmod}{Модальности:} синхронные сигналы объединяются в одно представление, вторая модальность дополняет первую.
+\end{enumerate}
+\takeaway{{\color{sblue}Мотивация.} Декодирование стимула по сигналам мозга лежит в основе интерфейсов мозг--компьютер, размеченная выборка содержит десятки объектов при тысячах каналов, что требует явного учета структуры сигнала.}
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}[t]{Основные понятия}
+\vspace{-2mm}
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize,
+  box/.style={draw, rounded corners=2pt, minimum height=8.5mm, minimum width=1.9cm, inner sep=4pt, align=center},
+  arr/.style={-{Latex[length=2mm]}, thick},
+  img/.style={inner sep=0pt, outer sep=0pt},
+  frm/.style={line width=0.6pt},
+  lbl/.style={anchor=north, inner sep=0pt, text height=1.6ex, text depth=0.4ex}]
+\node[box, fill=ctime!12] (y) {стимул\\ $\mathbf{y}(t)$};
+\node[box, fill=cspace!12, right=11mm of y] (f) {сигнал $\mathbf{F}(t)$\\ каналы $\times$ время};
+\node[box, fill=cspace!12, right=6mm of f] (r) {отбор каналов\\ ковариация $\mathbf{R}$};
+\node[box, fill=cmod!12, right=6mm of r] (g) {декодирование\\ $\widehat{\mathbf{y}}$};
+\draw[arr] (y) -- node[above=1.5pt, ctime]{лаг $\Delta t$} (f);
+\draw[arr] (f) -- (r);
+\draw[arr] (r) -- (g);
+% Пример из вычислительного эксперимента под соответствующими блоками схемы.
+\coordinate (s) at ($(y.south)+(0,-11.8mm)$);
+% Стимул: кадр видео.
+\node[img] (ys) at (s -| y) {\includegraphics[height=13mm]{figs/s3_stimulus_fig5_col1_row1.png}};
+\draw[frm, ctime] (ys.south west) rectangle (ys.north east);
+\node[anchor=south west, inner sep=0pt, black!65] at ($(ys.north west)+(0,1mm)$) {В вычислительном эксперименте:};
+% Сигнал: срезы фМРТ и схематичная многоканальная запись ЭЭГ в общей рамке.
+\coordinate (fl) at ($(s -| f)+(-14.5mm,0)$);
+\node[img, anchor=west] (fm) at ($(fl)+(1mm,0)$) {\includegraphics[height=11mm]{figs/s3_fmri_dataset_sub47_row1.png}};
+\coordinate (e0) at ($(fm.east)+(2mm,0)$);
+\begin{scope}[shift={(e0)}]
+\foreach \k/\fa/\fb/\pa/\pb in {0/9/31/0.3/1.1, 1/12/27/2.0/0.4, 2/8/35/1.2/2.6, 3/11/24/2.7/1.7, 4/10/29/0.8/2.2}
+  \draw[cspace!75!black, line width=0.4pt]
+    plot[domain=0:1.3, samples=90] (\x, {0.44-0.22*\k+0.037*sin(\fa*\x r+\pa r)+0.03*sin(\fb*\x r+\pb r)+0.017*sin(57*\x r+\k r)});
+\end{scope}
+\coordinate (fr) at ($(e0)+(14.5mm,0)$);
+\draw[frm, cspace] ($(fl)+(0,-6.5mm)$) rectangle ($(fr)+(0,6.5mm)$);
+% Результат декодирования: реконструкция методом с априорной моделью.
+\node[img] (gs) at (s -| g) {\includegraphics[height=13mm]{figs/s3_recon_fig5_col1_row4.png}};
+\draw[frm, cmod] (gs.south west) rectangle (gs.north east);
+% Подписи.
+\node[lbl] at ($(ys.south)+(0,-1.1mm)$) {стимул: кадр видео};
+\node[lbl] at ($($(fl)!0.5!(fr)$)+(0,-7.6mm)$) {сигнал: фМРТ, ЭЭГ};
+\node[lbl] at ($(gs.south)+(0,-1.1mm)$) {реконструкция};
+\end{tikzpicture}
+\end{center}
+\vspace{-0.6em}
+{\setlength{\parskip}{1pt}\noindent
+\dterm{Стимул} $\mathbf{y}(t) \in \mathcal{Y}$~--- вектор, который требуется восстановить.\par
+\dterm{Сигнал} $\mathbf{F}(t)$~--- многоканальный ряд, порожденный стимулом.\par
+\dterm{Канал} одна координата измерения сигнала.\par
+\dterm{Модальность} способ регистрации с векторным пространством сигналов $\mathcal{X}_{(m)}$.\par
+\dterm{Источник} объект, с которого ведется запись сигнала.\par
+\dterm{Лаг} $\Delta t$~--- задержка сигнала: $\mathbf{F}(t)$ порожден $\mathbf{y}(t-\Delta t)$.\par
+\dterm{Выборка} пары стимул--сигнал.\par
+}
+\takeaway{В вычислительном эксперименте стимул это изображение или кадр видео, сигнал это запись фМРТ или ЭЭГ, канал это воксель или электрод, источник это пациент, а лаг это гемодинамическая задержка.}
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}{Постановка задачи}
+\justifying
+Пусть $\mathcal{X}_{(m)}$ обозначает векторное пространство сигналов модальности $m$, где $m = 1, \ldots, M$.
+Тогда совместное пространство сигналов
+\[
+\mathcal{X} = \mathcal{X}_{(1)} \times \ldots \times \mathcal{X}_{(M)}.
+\]
+Стимул или его характеристика $\mathbf{y} \in \mathcal{Y}$, где $\mathcal{Y}$~--- векторное пространство стимулов. Требуется построить отображение декодирования
+\[
+\mathbf{g}: \mathcal{X} \rightarrow \mathcal{Y}.
+\]
+
+\shead{Последовательно решаемые задачи}
+Оценка лага $\Delta t$ по сигналу одной модальности. Классификация многоканальных рядов по категориям стимула
+\[
+\mathbf{h}: \mathcal{X}_{(1)} \rightarrow \{1,\ldots,L\}.
+\]
+Реконструкция стимула по двум синхронным модальностям
+\[
+\mathbf{f}: \mathcal{X}_{(1)} \times \mathcal{X}_{(2)} \rightarrow \mathcal{Y}.
+\]
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}[t]{Оценка лага}
+\justifying
+Измерение $\mathbf{F}(t)$ порождено стимулом $\mathbf{y}(t - \Delta t)$, предъявленным на лаг $\Delta t$ раньше; лаг оценивается в обратной задаче прогноза сигнала по стимулу. Приращение $\boldsymbol{\delta}(t) = \mathbf{F}(t) - \mathbf{F}(t-1)$ линейно по представлению $\mathbf{z}_y(t - \Delta t)$ стимула от предобученного кодировщика $\mathcal{E}_y$, веса находятся гребневой регрессией, а лаг по минимуму ошибки прогноза $E(\Delta t)$ на тестовой выборке, $\widehat{\Delta t} = \argmin_{\Delta t} E(\Delta t)$:
+\vspace{-0.3em}
+\[
+\widehat{\mathbf{W}}(\Delta t) = \argmin_{\mathbf{W}} \sum_{t} \big\| \boldsymbol{\delta}(t) - \mathbf{W}\mathbf{z}_y(t - \Delta t) \big\|_2^2 + \lambda \|\mathbf{W}\|_F^2 .
+\]
+\vspace{-0.4em}
+\begin{center}
+    \includegraphics[width=0.82\linewidth]{figs/scheme_lag.pdf}
+\end{center}
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}[t]{Оценки лага на данных фМРТ}
+\justifying
+Открытый набор записей фМРТ 30 пациентов при просмотре фильма. Для каждого лага обучается своя модель, ошибка измеряется на тесте.
+\begin{center}
+\includegraphics[width=0.9\linewidth]{figs/lag_mse.pdf}
+\end{center}
+\vspace{-0.5em}
+Ошибка прогноза от лага: слева по всему скану, справа по затылочной доле. На затылочной доле минимум отчетлив и достигается около пяти секунд.
+\takeaway{Минимум согласуется с физиологией BOLD-отклика; далее лаг входит в маски активности и синхронизацию модальностей как параметр.}
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}[t]{Метод классификации: признаки соответствия классам}
+\justifying\sloppy
+Заданы многоканальные ряды $\mathbf{F}_i = [\mathbf{F}_i(1), \ldots, \mathbf{F}_i(\mathcal{T})]$ одного источника с метками $y_i \in \{1, \ldots, L\}$. Маски классов строит алгоритм кросс-корреляции сигнала с рядом стимула при лаге $\Delta t$.
+\begin{center}
+    \includegraphics[width=0.84\linewidth]{figs/Figure_2_F.pdf}
+\end{center}
+\takeaway{Ковариация $\mathbf{R}_y$ рядов области проецируется отображением $\operatorname{Log}$ в точке среднего $\bar{\mathbf{R}}_y$ класса; вектор $\mathbf{p}_y$ измеряет соответствие объекта классу $y$, признаки всех классов конкатенируются. Размерность признаков задается числом классов и каналов, а не объемом выборки.}
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}[t]{Проекция на риманово касательное пространство}
+\justifying
+Ковариация $\mathbf{R}_j$ проецируется на касательное пространство $T_{\bar{\mathbf{R}}}$ в точке риманова среднего $\bar{\mathbf{R}}$ ковариаций выборки отображением $\textcolor{logc}{\operatorname{Log}_{\bar{\mathbf{R}}}}$ и возвращается на многообразие $\mathcal{R}$ отображением $\textcolor{expc}{\operatorname{Exp}_{\bar{\mathbf{R}}}}$; длина геодезической между $\bar{\mathbf{R}}$ и $\mathbf{R}_j$ равна $\textcolor{geoc}{\delta_{\mathcal{R}}(\bar{\mathbf{R}}, \mathbf{R}_j)}$.
+\begin{center}
+    \includegraphics[width=0.58\linewidth]{figs/riemann_scheme.pdf}
+\end{center}
+\vspace{-0.4em}
+\begin{align*}
+\textcolor{logc}{\operatorname{Log}_{\bar{\mathbf{R}}}(\mathbf{R}_j)} &= \bar{\mathbf{R}}^{\frac{1}{2}} \log\big(\bar{\mathbf{R}}^{-\frac{1}{2}}\mathbf{R}_j\bar{\mathbf{R}}^{-\frac{1}{2}}\big) \bar{\mathbf{R}}^{\frac{1}{2}} \in T_{\bar{\mathbf{R}}}, \\[-1pt]
+\textcolor{expc}{\operatorname{Exp}_{\bar{\mathbf{R}}}(\mathbf{P}_j)} &= \bar{\mathbf{R}}^{\frac{1}{2}} \exp\big(\bar{\mathbf{R}}^{-\frac{1}{2}}\mathbf{P}_j\bar{\mathbf{R}}^{-\frac{1}{2}}\big) \bar{\mathbf{R}}^{\frac{1}{2}} \in \mathcal{R}, \\[-1pt]
+\textcolor{geoc}{\delta_{\mathcal{R}}(\bar{\mathbf{R}}, \mathbf{R}_j)} &= \big\| \log\big(\bar{\mathbf{R}}^{-\frac{1}{2}}\mathbf{R}_j\bar{\mathbf{R}}^{-\frac{1}{2}}\big) \big\|_F .
+\end{align*}
+Признак объекта есть отбеленный касательный вектор:
+\vspace{-0.4em}
+\[
+\mathbf{p}_j = \operatorname{vec}_{\sqrt{2}}\Big(\log\big(\bar{\mathbf{R}}^{-\frac{1}{2}}\mathbf{R}_j\bar{\mathbf{R}}^{-\frac{1}{2}}\big)\Big) \in \mathbb{R}^{d}, \qquad d = h(h+1)/2 .
+\]
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}[t]{Инвариантность признаков к преобразованию каналов}
+\justifying
+\shead{Предложение 1 (Дорин, 2025)}
+Пусть $\mathbf{A} \in \mathbb{R}^{h \times h}$ обратима и все ковариационные матрицы преобразованы как $\mathbf{R}_i' = \mathbf{A} \mathbf{R}_i \mathbf{A}^{\top}$, что отвечает замене рядов $\mathbf{H}_i$ на $\mathbf{A}\mathbf{H}_i$. Тогда
+\begin{enumerate}
+    \item[(а)] риманово среднее преобразуется согласованно: $\bar{\mathbf{R}}' = \mathbf{A} \bar{\mathbf{R}} \mathbf{A}^{\top}$;
+    \item[(б)] существует ортогональная матрица $\mathbf{O} \in \mathbb{R}^{d \times d}$, одна и та же для всех объектов, такая что $\mathbf{p}_i' = \mathbf{O} \mathbf{p}_i$;
+    \item[(в)] матрица весов решения $L_2$-регуляризованной логистической регрессии на признаках $\{\mathbf{p}_i'\}$ равна $\hat{\mathbf{W}}' = \hat{\mathbf{W}} \mathbf{O}^{\top}$, где $\hat{\mathbf{W}}$~--- матрица весов решения на $\{\mathbf{p}_i\}$, и предсказания на любом объекте совпадают.
+\end{enumerate}
+
+\shead{Следствие 1 (Дорин, 2025)}
+Результат классификации не зависит от единиц измерения каналов, нормировки ковариации и любого невырожденного смешивания каналов.
+\par\vfill
+{\centering
+\begin{tikzpicture}[font=\scriptsize,
+  ax/.style={black!25, line width=0.3pt},
+  arr/.style={-{Latex[length=1.6mm]}, thick, black!60},
+  dot/.style={circle, inner sep=0pt, minimum size=3.2pt},
+  c1/.style={dot, fill=sblue!80},
+  c2/.style={dot, fill=expc!70},
+  axes/.pic={\draw[ax] (-0.7,0) -- (0.7,0); \draw[ax] (0,-0.7) -- (0,0.7);},
+  covs/.pic={
+    \draw[black!55, dashed] (0,0) ellipse[x radius=0.432, y radius=0.306, rotate=25];
+    \draw[cspace, thick, fill=cspace!12, fill opacity=0.8] (0,0) ellipse[x radius=0.549, y radius=0.171, rotate=-40];},
+  cloud/.pic={
+    \draw[black!60] (-0.36,-0.64) -- (0.36,0.64);
+    \foreach \x/\y in {-0.21/0.24, -0.25/0.08, -0.27/0.07, -0.21/0.37, -0.28/0.12, -0.15/0.25, -0.20/0.08}
+      \node[c1] at (1.45*\x,1.45*\y) {};
+    \foreach \x/\y in {0.38/-0.05, 0.21/-0.20, 0.14/-0.31, 0.15/-0.17, 0.22/-0.11, 0.41/-0.16, 0.06/-0.21}
+      \node[c2] at (1.45*\x,1.45*\y) {};}]
+% ковариации каналов до и после A = (0.6, 0.4; -0.4, 1.4)
+\pic at (1.1,0) {axes};
+\pic at (1.1,0) {covs};
+\node[cspace, anchor=east] at (0.35,0.3) {$\mathbf{R}_i$};
+\node[black!60, anchor=east] at (0.35,-0.3) {$\bar{\mathbf{R}}$};
+\draw[arr] (2.0,0) -- node[above=1pt]{$\mathbf{A}$} (2.7,0);
+\pic at (3.6,0) {axes};
+\pic[cm={0.6,-0.4,0.4,1.4,(0,0)}] at (3.6,0) {covs};
+\node[cspace, anchor=west] at (4.35,0.3) {$\mathbf{R}_i'$};
+\node[black!60, anchor=west] at (4.35,-0.3) {$\bar{\mathbf{R}}'$};
+\node at (2.35,-0.92) {ковариации каналов};
+\draw[black!20] (5.3,-0.98) -- (5.3,0.72);
+% признаки до и после поворота O; при h = 2 для этих A и \bar R оператор O поворачивает бесследовую плоскость признаков на -40 градусов
+\pic at (7.0,0) {axes};
+\pic at (7.0,0) {cloud};
+\node[anchor=east] at (6.25,0.45) {$\mathbf{p}_i$};
+\draw[arr] (7.9,0) -- node[above=1pt]{$\mathbf{O}$} (8.6,0);
+\pic at (9.5,0) {axes};
+\pic[rotate=-40] at (9.5,0) {cloud};
+\node[anchor=west] at (10.3,0.45) {$\mathbf{p}_i'$};
+\node at (8.25,-0.92) {признаки: ответ классификатора тот же};
+\end{tikzpicture}\par}
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}{Сохранение расстояний и устойчивость проекции}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\justifying\sloppy
+\small
+\shead{Теорема 1 (Дорин, 2026)}
+Пусть $\delta_{\mathcal{R}}(\bar{\mathbf{R}}, \mathbf{R}_i) \leqslant \rho$ для всех $i$. Тогда норма признака равна геодезическому расстоянию до среднего, $\|\mathbf{p}_i\|_2 = \delta_{\mathcal{R}}(\bar{\mathbf{R}}, \mathbf{R}_i)$, а расстояния между признаками искажаются не более чем в $c(\rho) = \sinh(\rho/\sqrt{2})\big/(\rho/\sqrt{2})$ раз, и эта константа неулучшаема:
+\vspace{-0.3em}
+\[
+\|\mathbf{p}_i - \mathbf{p}_j\|_2
+\leqslant \delta_{\mathcal{R}}(\mathbf{R}_i, \mathbf{R}_j)
+\leqslant c(\rho)\,\|\mathbf{p}_i - \mathbf{p}_j\|_2 .
+\]
+\end{column}
+\begin{column}{0.46\textwidth}
+    \centering
+    \includegraphics[width=0.9\textwidth]{figs/Figure_4.pdf}
+\end{column}
+\end{columns}
+\vspace{0.2em}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\justifying\sloppy
+\small
+\shead{Теорема 2 (Дорин, 2026)}
+Пусть $\mathcal{T}$ отсчетов ряда $\mathbf{H} \in \mathbb{R}^{h \times \mathcal{T}}$ из $h$ каналов независимы и распределены как $\mathcal{N}(\mathbf{0}, \mathbf{R})$, $\mathbf{R} \in \mathbb{S}_{+}^{h}$, а $\hat{\mathbf{R}} = \mathcal{T}^{-1}\mathbf{H}\mathbf{H}^{\top}$. Тогда распределение $\delta_{\mathcal{R}}(\hat{\mathbf{R}}, \mathbf{R})$ не зависит от $\mathbf{R}$, и при $t > 0$, $\varepsilon = \sqrt{h/\mathcal{T}} + t < 1$ с вероятностью не меньше $1 - 2e^{-\mathcal{T}t^2/2}$
+\vspace{-0.3em}
+\[
+\delta_{\mathcal{R}}(\hat{\mathbf{R}}, \mathbf{R}) \;\leqslant\; \frac{2\sqrt{h}\,\varepsilon}{1-\varepsilon}.
+\]
+\end{column}
+\begin{column}{0.46\textwidth}
+\justifying\sloppy
+\small
+\shead{Следствие 2 (Дорин, 2026)}
+При $\alpha \in (0,1)$ и
+\vspace{-0.3em}
+\[
+\mathcal{T} > 4\big(\sqrt{h} + \sqrt{2\ln(2/\alpha)}\big)^2 ,
+\]
+с вероятностью не меньше $1-\alpha$
+\vspace{-0.3em}
+\[
+\delta_{\mathcal{R}}(\hat{\mathbf{R}}, \mathbf{R}) \leqslant \frac{4\big(h + \sqrt{2h\ln(2/\alpha)}\big)}{\sqrt{\mathcal{T}}}.
+\]
+\end{column}
+\end{columns}
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}[t]{Численная проверка оценок теорем 1 и 2}
+\justifying
+Синтетические данные с известными ковариациями и записи ЭЭГ девяти пациентов. Средние и стандартные отклонения по десяти задачам и девяти пациентам.
+\begin{center}
+\includegraphics[width=\linewidth]{figs/deck_checks_v4.pdf}
+\end{center}
+\takeaway{Фактическое искажение много меньше границы, а ошибка оценки убывает как $h/\sqrt{\mathcal{T}}$.}
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}[t]{Маски активности на данных фМРТ}
+\justifying
+\vspace{3mm}
+Данные Haxby et al., первый пациент: сканы фМРТ как отсчеты, воксели как каналы, изображение как стимул. Частота сканирования $\mu = 0{,}4$~Гц, $h = 10$ областей, ядро $k_s = 4$.
+\begin{figure}[h!]
+	\centering
+	\subfloat[\centering Алгоритм]{\includegraphics[width=0.3\textwidth]{figs/Figure_5.png}}\hfill
+	\subfloat[\centering Статистически значимые области]{\includegraphics[width=0.3\textwidth]{figs/Figure_6.png}}\hfill
+	\subfloat[\centering Разметка нейробиологов]{\includegraphics[width=0.3\textwidth]{figs/Figure_7.png}}
+\end{figure}
+\takeaway{Области, выделенные алгоритмом, покрывают разметку нейробиологов. Статистически значимыми названы области, для которых корреляция Кендалла со стимулом значима.}
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}{Анализ компонент и сравнение с нейросетями}
+\justifying
+Рассматривается набор данных Haxby et al., состоящий из записей 6 пациентов, объем $N=96$, число классов $C=8$. Тест~--- 20\%. Метрики усреднены по 6 выборкам. Статистическая значимость обозначена *$p<.05$, **$p<.005$.
+
+\medskip
+\shead{Анализ исключением компонент} Три упрощенные модели, указаны $95\%$-е доверительные интервалы.
+\par\nobreak\vspace{1.5mm}
+\noindent\resizebox{\textwidth}{!}{%
+\begin{tabular}{l ccc ccc}
+    \toprule
+    Метод & Accuracy & Macro F1-Score & Micro F1-Score & Accuracy CI & Macro F1 CI & Micro F1 CI \\
+    \midrule
+    Без TSM & 0.24 $\pm$ 0.11* & 0.22 $\pm$ 0.11* & 0.24 $\pm$ 0.11* & [0.11, 0.37] & [0.09, 0.36] & [0.10, 0.37] \\
+    Без масок классов & 0.25 $\pm$ 0.13* & 0.23 $\pm$ 0.13* & 0.25 $\pm$ 0.13* & [0.09, 0.41] & [0.07, 0.39] & [0.09, 0.41] \\
+    Оригинальные маски & 0.10 $\pm$ 0.05** & 0.09 $\pm$ 0.04** & 0.10 $\pm$ 0.05** & [0.04, 0.16] & [0.03, 0.14] & [0.04, 0.16] \\
+    \bestrow Предложенная модель & \textbf{0.61 $\pm$ 0.04} & \textbf{0.56 $\pm$ 0.03} & \textbf{0.61 $\pm$ 0.04} & [0.56, 0.66] & [0.52, 0.60] & [0.56, 0.66] \\
+    \bottomrule
+\end{tabular}}
+
+\medskip
+\shead{Сравнение с нейросетевыми решениями}
+Нейросетевые модели LSTM и Attention на масках нейробиологов.
+\par\nobreak\vspace{1.5mm}
+\noindent\resizebox{\textwidth}{!}{%
+\begin{tabular}{l ccc ccc}
+    \toprule
+    Модель & Accuracy & Macro F1-Score & Micro F1-Score & Accuracy CI & Macro F1 CI & Micro F1 CI \\
+    \midrule
+    Оригинальные маски и LSTM & 0.12 $\pm$ 0.02** & 0.03 $\pm$ 0.01** & 0.12 $\pm$ 0.02** & [0.09, 0.14] & [0.02, 0.04] & [0.09, 0.14] \\
+    Оригинальные маски и Attention & 0.14 $\pm$ 0.04** & 0.04 $\pm$ 0.03** & 0.14 $\pm$ 0.04** & [0.11, 0.18] & [0.02, 0.07] & [0.11, 0.18] \\
+    \bestrow Предложенная модель & \textbf{0.61 $\pm$ 0.04} & \textbf{0.56 $\pm$ 0.03} & \textbf{0.61 $\pm$ 0.04} & [0.56, 0.66] & [0.52, 0.60] & [0.56, 0.66] \\
+    \bottomrule
+\end{tabular}}
+
+\medskip
+Исключение любой компоненты значимо снижает качество; на малой выборке метод превосходит нейросетевые модели.
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}[t]{Мультимодальная реконструкция стимула}
+\justifying
+\shead{Задача}
+Заданы синхронные триплеты $\mathfrak{D}=\{(\mathbf{F}_{(1)},\mathbf{F}_{(2)},\mathbf{y})_i\}_{i=1}^{N}$ из сигналов двух модальностей \mbox{$\mathbf{F}_{(m)} \in \mathcal{X}_{(m)}$}, $m = 1, 2$, и стимулов $\mathbf{y} \in \mathcal{Y}$. Отображение $\mathbf{f}$ задается условным распределением стимула при объединенном представлении $\mathbf{z}_c$:
+\[
+\mathbf{f}(\mathbf{F}_{(1)}, \mathbf{F}_{(2)}) = \widehat{\mathbf{y}} \sim p(\mathbf{y} \mid \mathbf{z}_c), \qquad
+\mathbf{z}_c = \mathcal{F}\big(\mathcal{E}_{(1)}(\mathbf{F}_{(1)}),\, \mathcal{E}_{(2)}(\mathbf{F}_{(2)})\big).
+\]
+\vfill
+\shead{Схема метода}
+\vspace{-1mm}
+\begin{center}
+\begin{tikzpicture}[x=1.1cm, y=1.0cm, font=\small, >={Latex[length=1.8mm, width=1.5mm]},
+  rv/.style={circle, draw, minimum size=8.5mm, inner sep=0pt, font=\normalsize},
+  obs/.style={rv, fill=black!10, minimum size=9.5mm},
+  op/.style={draw=cmod, rounded corners=1pt, minimum size=6mm, inner sep=1pt, font=\normalsize}]
+% наблюдаемые сигналы, объединение, представления и стимул
+\node[obs] (F1) at (0,0.5) {$\mathbf{F}_{(1)}$};
+\node[obs] (F2) at (0,-0.5) {$\mathbf{F}_{(2)}$};
+\node[op] (U) at (1.65,0) {$\mathcal{F}$};
+\node[rv, draw=cmod] (zc) at (2.9,0) {$\mathbf{z}_c$};
+\node[rv] (zy) at (5.7,0) {$\mathbf{z}_y$};
+\node[rv] (y) at (8.5,0) {$\mathbf{y}$};
+% кодировщики модальностей и модуль объединения
+\draw[->, cmod, thick] (F1) -- node[above, pos=0.45]{$\mathcal{E}_{(1)}$} (U);
+\draw[->, cmod, thick] (F2) -- node[below, pos=0.45]{$\mathcal{E}_{(2)}$} (U);
+\draw[->, cmod, thick] (U) -- (zc);
+% две стадии реконструкции
+\draw[->, logc, thick] (zc) -- node[below]{$p(\mathbf{z}_y \mid \mathbf{z}_c)$} (zy);
+\draw[->, expc, thick] (zy) -- node[below]{$p(\mathbf{y} \mid \mathbf{z}_y)$} (y);
+% обучение: выравнивание с представлением стимула
+\draw[<->, dashed, cmod] (zc) to[bend left=40] node[above]{$\cos(\mathbf{z}_c, \mathbf{z}_y)$} (zy);
+\draw[->, dashed, black!55] (y) to[bend right=40] node[above]{$\mathcal{E}_y$} (zy);
+% скобки частей метода, по одной на следующие слайды
+\draw[cmod] (-0.4,1.12) -- ++(0,0.1) -- (6.1,1.22) -- ++(0,-0.1);
+\node[cmod, anchor=south] at (2.85,1.24) {контрастивное выравнивание};
+% нижняя скобка: градиент от цвета стадии I к цвету стадии II
+\shade[left color=logc, right color=expc] (2.5,-0.993) rectangle (8.9,-0.967);
+\draw[logc] (2.5,-0.88) -- (2.5,-0.98);
+\draw[expc] (8.9,-0.88) -- (8.9,-0.98);
+\node[sblue, anchor=north] at (5.7,-1.0) {вероятностная реконструкция};
+\end{tikzpicture}
+\end{center}
+\vspace{-2mm}
+Кодировщики $\mathcal{E}_{(m)}$ и модуль объединения $\mathcal{F}$ переводят сигналы в $\mathbf{z}_c$, замороженный кодировщик $\mathcal{E}_y$ переводит стимул в $\mathbf{z}_y$. \textcolor{cmod}{Контрастивное выравнивание} сближает их, \textcolor{sblue}{реконструкция} выполняется в две стадии: \mbox{$\mathbf{z}_c \to \mathbf{z}_y \to \mathbf{y}$}.
+\vfill
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}[t]{Контрастивное выравнивание представлений}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\justifying
+Пакет из $B$ триплетов дает $B$ представлений стимула $\mathbf{Z}_y$ и $B$ объединенных представлений сигнала $\mathbf{Z}_c$. После нормировки строк $\mathbf{Z}^n = \mathbf{Z} / \|\mathbf{Z}\|$ логиты равны косинусной близости с температурой $\tau$:
+\[
+\mathbf{L} = \mathbf{Z}_c^n \left(\mathbf{Z}_y^n\right)^{\T} e^{\tau}.
+\]
+Диагональ $\hl{\mathbf{L}_{bb}}$ отвечает верным парам, остальные $B^2 - B$ элементов служат отрицательными примерами без разметки.
+\end{column}
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[x=0.5cm, y=0.5cm, font=\scriptsize]
+\fill[black!7] (0,0) rectangle (5,-5);
+\fill[logc!14] (0,-2) rectangle (5,-3);
+\fill[geoc!16] (2,0) rectangle (3,-5);
+\foreach \i in {0,...,4}{
+    \fill[accent!85] (\i,-\i) rectangle ++(1,-1);
+}
+\foreach \i in {0,...,5}{
+    \draw[white, line width=1pt] (\i,0) -- (\i,-5);
+    \draw[white, line width=1pt] (0,-\i) -- (5,-\i);
+}
+\draw[black!40, line width=0.4pt] (0,0) rectangle (5,-5);
+\node[text=white, font=\scriptsize] at (2.5,-2.5) {$\mathbf{L}_{bb}$};
+\foreach \j/\t in {0/1, 1/2, 2/b, 3/{\cdots}, 4/B}{
+    \node[anchor=south] at (\j+0.5,0.05) {$\t$};
+}
+\foreach \i/\t in {0/1, 1/2, 2/b, 3/{\vdots}, 4/B}{
+    \node[anchor=east] at (-0.1,-\i-0.5) {$\t$};
+}
+\node[anchor=south, font=\footnotesize] at (2.5,0.55) {стимулы $\mathbf{z}_y$};
+\node[anchor=south, rotate=90, font=\footnotesize] at (-0.65,-2.5) {сигналы $\mathbf{z}_c$};
+\node[anchor=north west, font=\scriptsize, align=left] at (-0.9,-5.35)
+    {\tikz\fill[accent!85] (0,0) rectangle (0.25,0.25); положительные пары $\mathbf{L}_{bb}$\\[1pt]
+     \tikz\fill[logc!40] (0,0) rectangle (0.25,0.25); строка $b$: выбор стимула\\[1pt]
+     \tikz\fill[geoc!45] (0,0) rectangle (0.25,0.25); столбец $b$: выбор сигнала};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\shead{Симметричная контрастивная функция потерь}
+\vspace{-0.6em}
+\[
+\mathcal{L} = -\frac{1}{2B} \sum_{b=1}^{B} \left[
+\log \frac{\exp(\hl{\mathbf{L}_{bb}})}{\textcolor{logc}{\sum_{j=1}^{B} \exp(\mathbf{L}_{bj})}}
++ \log \frac{\exp(\hl{\mathbf{L}_{bb}})}{\textcolor{geoc}{\sum_{i=1}^{B} \exp(\mathbf{L}_{ib})}}
+\right]
+\]
+\medskip
+
+Потери обучают кодировщики модальностей и модуль объединения, сближая верные пары и раздвигая остальные в обоих направлениях.
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}[t]{Вероятностная реконструкция}
+\justifying
+\begin{columns}[c,onlytextwidth]
+\begin{column}{0.54\textwidth}
+\justifying
+Восстановление стимула $\mathbf{y}$ через промежуточное представление $\mathbf{z}_y$ выражается маргинализацией:
+\[
+p(\mathbf{y} \mid \mathbf{z}_c) = \int p(\mathbf{y} \mid \mathbf{z}_y)\, p(\mathbf{z}_y \mid \mathbf{z}_c)\, d\mathbf{z}_y .
+\]
+\end{column}
+\begin{column}{0.44\textwidth}
+\centering
+\begin{tikzpicture}[font=\footnotesize, inner sep=1pt, >={Latex[length=1.7mm, width=1.4mm]}]
+\def\R{1.85}
+\pgfmathsetmacro{\Ro}{\R+0.09}
+\pgfmathsetmacro{\Ri}{\R-0.1}
+% область распределения представлений стимула на сфере
+\draw[cmod!25, line width=5pt] (40:\R) arc[start angle=40, end angle=80, radius=\R];
+% дуга единичной сферы
+\draw[black!55] (146:\R) arc[start angle=146, end angle=34, radius=\R];
+\node[black!60] at (-0.35,1.2) {$\|\mathbf{z}\| = 1$};
+% невидимая точка поднимает рисунок над строкой формулы слева
+\path (0,0.41);
+% априорная модель: уточнение по сфере от z_c к \hat z_y
+\draw[->, logc, thick] (123:\R) arc[start angle=123, end angle=73.5, radius=\R];
+\node[logc, anchor=south] at (98:\Ro) {$p(\mathbf{z}_y \mid \mathbf{z}_c)$};
+% генерация стимула предобученной моделью
+\draw[->, expc, thick] (70:\Ro) .. controls +(70:0.4) and +(180:0.9) .. (2.55,2.25);
+\node[draw=black!60, rounded corners=1.5pt, minimum size=5mm, anchor=west] (xh) at (2.58,2.25) {$\widehat{\mathbf{y}}$};
+\node[expc, anchor=south] at (1.85,2.36) {$p(\mathbf{y} \mid \widehat{\mathbf{z}}_y)$};
+% точки на сфере и подписи
+\fill[ctime] (126:\R) circle (1.5pt);
+\node[ctime, anchor=south east] at (126:\Ro) {$\mathbf{z}_c$};
+\fill[logc] (70:\R) circle (1.5pt);
+\node[logc, anchor=north east] at (70:\Ri) {$\widehat{\mathbf{z}}_y$};
+\fill (48:\R) circle (1.5pt);
+\node[anchor=north east] at (48:\Ri) {$\mathbf{z}_y$};
+\node[cmod, anchor=south west] at (53:{\Ro+0.04}) {$p(\mathbf{z}_y)$};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\shead{Стадия I: априорная диффузионная модель $p(\mathbf{z}_y \mid \mathbf{z}_c)$}
+Обучение сводится к минимизации ошибки предсказания шума $\boldsymbol{\epsilon}$:
+\[
+\min_{\theta}\ \mathbb{E}_{\mathbf{z}_y,\, t,\, \boldsymbol{\epsilon}} \big\|\boldsymbol{\epsilon} - \boldsymbol{\epsilon}_{\theta}\big(\mathbf{z}_y^{(t)}, t, \mathbf{z}_c\big)\big\|_2^2 ,
+\]
+где $\mathbf{z}_y^{(t)} = \sqrt{\bar{a}_t}\,\mathbf{z}_y + \sqrt{1 - \bar{a}_t}\,\boldsymbol{\epsilon}$. Параметр $t$ задает дискретный шаг диффузии, $\bar{a}_t$ управляет уровнем шума.
+
+\shead{Стадия II: условная генерация $p(\mathbf{y} \mid \mathbf{z}_y)$}
+\[
+\widehat{\mathbf{y}} \sim p_{\boldsymbol{\phi}}\big(\mathbf{y} \mid h(\widehat{\mathbf{z}}_y)\big),
+\]
+где $\boldsymbol{\phi}$ заморожены, $h$ согласует пространства признаков.
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}[t]{Архитектура модели для данных фМРТ и ЭЭГ}
+\justifying
+\par\vspace{1.5mm}
+{\small\begin{tabular}{@{}l@{\hspace{0.9em}}l@{\hspace{1.1em}}l@{}}
+ЭЭГ & $\mathbf{Z}_{(2)} = \mathcal{E}_{(2)}(\mathbf{F}_{(2)}) \in \mathbb{R}^{B \times d_{(2)}}$ & свертки {\color{ctime}по времени} и {\color{cspace}по каналам} \\[3pt]
+фМРТ & $\mathbf{Z}_{(1)} = \mathcal{E}_{(1)}(\mathbf{F}_{(1)}) \in \mathbb{R}^{B \times d_{(1)}}$ & индивидуальная {\color{cspace}маска} и проекция \\[3pt]
+Изображения & $\mathbf{Z}_y = \mathcal{E}_y(\mathbf{y}) \in \mathbb{R}^{B \times d}$ & замороженный кодировщик CLIP \\[3pt]
+Объединение & $\mathbf{Z}_c = \mathcal{F}(\mathbf{Z}_{(1)}, \mathbf{Z}_{(2)}) \in \mathbb{R}^{B \times d}$ & перцептрон над конкатенацией \\
+\end{tabular}}
+\begin{center}
+    \includegraphics[width=0.8\linewidth]{figs/encoders.pdf}
+\end{center}
+\vspace{-1mm}
+{\small Индивидуальные компоненты учитывают различия пациентов, остальная сеть общая для всех записей; модальности синхронизированы по оцененному лагу.}
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}{Оценка объединенных представлений}
+\justifying
+Открытый набор записей фМРТ и ЭЭГ 22 пациентов при просмотре видео. Качество оценивается косинусной близостью объединенного представления $\mathbf{z}_c$ и представления изображения $\mathbf{z}_y$,
+\[
+    \cos(\mathbf{z}_c, \mathbf{z}_y) = \frac{\langle \mathbf{z}_c, \mathbf{z}_y \rangle}{\| \mathbf{z}_c \| \| \mathbf{z}_y \|},
+\]
+усредненной по триплетам тестовой выборки для каждого пациента.
+
+\begin{table}[h!]
+    \centering\small
+    \begin{tabular}{lccc}
+        \toprule
+        & \multicolumn{3}{c}{Название видеостимула} \\
+        \cline{2-4}
+        Модель & \texttt{monkey1} & \texttt{monkey2} & \texttt{monkey5} \\
+        \midrule
+        ЭЭГ & $0{,}231_{\pm 0{,}004}$ & $0{,}262_{\pm 0{,}004}$ & $0{,}224_{\pm 0{,}005}$ \\
+        фМРТ & $0{,}254_{\pm 0{,}004}$ & $0{,}270_{\pm 0{,}003}$ & $0{,}242_{\pm 0{,}003}$ \\
+        фМРТ--ЭЭГ & $0{,}310_{\pm 0{,}003}$ & $0{,}312_{\pm 0{,}004}$ & $0{,}284_{\pm 0{,}003}$ \\
+        ЭЭГ и априорная модель & $0{,}542_{\pm 0{,}005}$ & $0{,}557_{\pm 0{,}003}$ & $0{,}538_{\pm 0{,}003}$ \\
+        фМРТ и априорная модель & $0{,}564_{\pm 0{,}005}$ & $0{,}571_{\pm 0{,}004}$ & $0{,}551_{\pm 0{,}005}$ \\
+        \bestrow фМРТ--ЭЭГ и априорная модель & $\textbf{0{,}668}_{\pm 0{,}003}$ & $\textbf{0{,}647}_{\pm 0{,}005}$ & $\textbf{0{,}644}_{\pm 0{,}003}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+Мультимодальная модель превосходит одномодальные аналоги.
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}{Примеры реконструкции}
+\justifying
+Реконструкция по одновременным записям фМРТ--ЭЭГ на тесте.
+\begin{center}
+    \includegraphics[width=0.9\linewidth]{figs/Figure_9.pdf}
+\end{center}
+Представления CLIP обучены на парах изображение и текст, поэтому хранят семантику сцены и почти не хранят текстуры и пиксельные детали. Метод восстанавливает содержание стимула, а не его точный вид.
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}{Положения, выносимые на защиту}
+\sloppy
+\begin{enumerate}
+\justifying
+    \item Линейная авторегрессионная модель прогнозирования сигнала по предъявленному стимулу и метод оценки лага сигнала как ее структурного параметра по ошибке прогноза на тестовой выборке.
+    \item Метод классификации многоканальных временных рядов на основе масок активности классов и проекции ковариационных матриц на касательное пространство риманова многообразия, устойчивый в условиях ограниченного объема выборки.
+    \item Теоретические свойства признакового описания на основе проекции ковариационных матриц на касательное пространство в точке риманова среднего, состоящие в инвариантности предсказаний классификатора к невырожденному преобразованию каналов, двусторонней оценке искажения расстояний с неулучшаемой константой и оценке ошибки выборочной ковариации по длине ряда, из которых следуют устойчивость предсказаний классификатора и ограничение на число отбираемых каналов.
+    \item Мультимодальная архитектура реконструкции стимула по двум синхронно регистрируемым сигналам с контрастивным выравниванием совместных представлений и двухстадийной диффузионной генерацией.
+\end{enumerate}
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}[t]{}
+\begin{block}{Статьи в рецензируемых научных изданиях из перечня ВАК}
+\end{block}
+\sloppy
+\urlstyle{same}
+\begin{enumerate}
+\small
+\justifying
+    \item \textbf{Дорин Д.\,Д.}, Киселев Н.\,С., Грабовой А.\,В. Декодирование визуальной информации из нейронных сигналов: реконструкция изображений на основе совместного анализа функциональной магнитно-резонансной томографии и электроэнцефалографии // Информатика и её применения. --- 2026. --- Т.~20, №~2. --- С.~35--49. --- DOI~\href{https://doi.org/10.14357/19922264260203}{\nolinkurl{10.14357/19922264260203}}.
+    \item \textbf{Дорин Д.\,Д.}, Грабовой А.\,В., Стрижов В.\,В. Улучшение декодирования данных фМРТ с использованием пространственно-временных характеристик в условиях ограниченного набора данных // Доклады Российской академии наук. Математика, информатика, процессы управления. --- 2025. --- Т.~527. --- С.~11--30. --- DOI~\href{https://www.elibrary.ru/item.asp?id=83189189}{\nolinkurl{10.7868/S2686954325070021}}.
+    \item \textbf{Dorin D.}, Kiselev N., Grabovoy A., Strijov V. Forecasting fMRI Images From Video Sequences: Linear Model Analysis // Health Information Science and Systems. --- 2024. --- Vol.~12, no.~1. --- P.~55. --- DOI~\href{https://doi.org/10.1007/s13755-024-00315-5}{\nolinkurl{10.1007/s13755-024-00315-5}}.
+\end{enumerate}
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+\begin{frame}[t]{}
+\begin{block}{Доклады на международных и всероссийских конференциях}
+\end{block}
+\sloppy
+\begin{enumerate}
+\footnotesize
+\justifying
+\setcounter{enumi}{3}
+    \item \textbf{Дорин Д.\,Д.}, Грабовой А.\,В. Пространственно-временные характеристики в задаче декодирования мультимодальных многомерных временных рядов // Интеллектуализация обработки информации: тезисы докладов 16-й Международной конференции, Витебск, 28 сентября --- 1 октября 2026 г. --- 2026.
+    \item \textbf{Дорин Д.\,Д.}, Грабовой А.\,В. Декодирование визуальной информации из сигналов мозга на основе пространственно-временных характеристик // Тезисы докладов 68-й Всероссийской научной конференции МФТИ, 30 марта --- 4 апреля 2026 г. --- М.: Физматкнига, 2026. --- С.~273--274.
+    \item \textbf{Дорин Д.\,Д.}, Грабовой А.\,В. Декодирование фМРТ в условиях ограниченной выборки // AI Journey 2025, Москва, 19--21 ноября 2025 г. --- 2025.
+    \item \textbf{Дорин Д.\,Д.}, Киселев Н.\,С., Грабовой А.\,В. Декодирование визуальных стимулов из мультимодальных сигналов мозга // Математические методы распознавания образов (ММРО-2025): тезисы докладов 22-й Всероссийской конференции, Муром, 22--26 сентября 2025 г. --- М.: МАКС Пресс, 2025. --- С.~124--126.
+    \item \textbf{Дорин Д.\,Д.}, Грабовой А.\,В. Улучшение декодирования фМРТ в условиях ограниченной выборки // Труды 67-й Всероссийской научной конференции МФТИ, 31 марта --- 5 апреля 2025 г. --- М.: Физматкнига, 2025. --- С.~109--110.
+    \item \textbf{Дорин Д.\,Д.}, Киселев Н.\,С., Грабовой А.\,В. Пространственно-временные методы анализа временных рядов // Труды 66-й Всероссийской научной конференции МФТИ, 1--6 апреля 2024 г. --- М.: Физматкнига, 2024. --- С.~127--128.
+\end{enumerate}
+\end{frame}
+%----------------------------------------------------------------------------------------------------------
+% Дополнительный слайд без номера: показывается по запросу комиссии.
+% Дополнительный слайд без номера: показывается по запросу комиссии.
+{\setbeamertemplate{footline}{}
+\begin{frame}[t, noframenumbering]{Соответствие паспорту специальности 1.2.1}
+\justifying
+\footnotesize
+Диссертационная работа соответствует паспорту научной специальности 1.2.1 <<Искусственный интеллект и машинное обучение>> по следующим направлениям исследований.
+\begin{itemize}
+\justifying
+    \item[п.~4] {}<<Разработка методов, алгоритмов и создание систем искусственного интеллекта и машинного обучения для обработки и анализа текстов на естественном языке, для изображений, речи, биомедицины и других специальных видов данных>>. К нему относятся методы оценки лага, классификации многоканальных временных рядов и мультимодальной реконструкции стимула, вынесенные на защиту в положениях~1, 2 и~4.
+    \item[п.~15] {}<<Математические исследования в области статистики, логики, алгебры, топологии, анализа функции и других областях, ориентированные на решение задач искусственного интеллекта и машинного обучения>>. К нему относятся теоремы о свойствах признакового описания на многообразии симметричных положительно определенных матриц, вынесенные на защиту в положении~3, и теорема о корректности вероятностного восстановления отсутствующих каналов.
+    \item[п.~16] {}<<Исследования в области специальных методов оптимизации, проблем сложность и элиминации перебора, снижения размерности>> в части снижения размерности. К нему относятся отбор информативных каналов масками активности классов, признаковое описание, размерность которого задается числом отобранных каналов и не зависит от объема выборки, и ограничение на число отбираемых каналов через длину ряда, вынесенные на защиту в положениях~2 и~3.
+\end{itemize}
+\end{frame}}
+%---------------------------------------------------------------------------------------------------------
+% Дополнительный слайд без номера.
+{\setbeamertemplate{footline}{}
+\begin{frame}[t, noframenumbering]{Неулучшаемость константы искажения}
+\justifying\small
+\shead{Предложение 2 (Дорин, 2026)}
+Константа $c(\rho)$ теоремы 1 не достигается, но неулучшаема: к ней стремится отношение расстояний на паре с одинаковым спектром $\pm\omega/2$, $\omega = \sqrt{2}\rho$, и собственными базисами, отличающимися поворотом $\mathbf{Q}_{\theta}$ первых двух осей на угол $\theta \to 0$.
+\par\vspace{0.3em}
+\begin{columns}[c]
+\begin{column}{0.53\textwidth}
+\vspace{-0.4em}
+\begin{gather*}
+\mathbf{S}(\theta) = \mathbf{Q}_{\theta}\operatorname{diag}\big(\tfrac{\omega}{2}, -\tfrac{\omega}{2}, 0, \ldots, 0\big)\mathbf{Q}_{\theta}^{\top}, \\[4pt]
+\lim_{\theta \to 0} \frac{\delta_{\mathcal{R}}\big(\exp \mathbf{S}(-\tfrac{\theta}{2}), \exp \mathbf{S}(\tfrac{\theta}{2})\big)}{\|\mathbf{S}(\tfrac{\theta}{2}) - \mathbf{S}(-\tfrac{\theta}{2})\|_F} = c(\rho).
+\end{gather*}
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+\def\ha{20}
+\draw[black!50, thin] (\ha:-1.3) -- (\ha:1.3);
+\draw[black!50, thin] (-\ha:-1.3) -- (-\ha:1.3);
+\draw[sblue, thick, rotate=-\ha] (0,0) ellipse (1.05 and 0.4);
+\draw[expc, thick, rotate=\ha] (0,0) ellipse (1.05 and 0.4);
+\draw[black!60, thin] (180-\ha:1.2) arc (180-\ha:180+\ha:1.2);
+\node[anchor=east, inner sep=1pt] at (-1.22,0) {$\theta$};
+\node[anchor=west, text=expc, inner sep=1pt] at (\ha:1.32) {$\exp\mathbf{S}(\tfrac{\theta}{2})$};
+\node[anchor=west, text=sblue, inner sep=1pt] at (-\ha:1.32) {$\exp\mathbf{S}(-\tfrac{\theta}{2})$};
+\end{tikzpicture}\\[-1pt]
+{\scriptsize спектр $e^{\pm\omega/2}$, поворот на угол $\theta$}
+\end{column}
+\begin{column}{0.47\textwidth}
+\vspace{2mm}
+\centering
+\includegraphics[width=\linewidth]{figs/exp_sharp.pdf}
+\end{column}
+\end{columns}
+\takeaway{Отношение расстояний меньше $c(\rho)$ при $\theta > 0$ и стремится к $c(\rho)$ при $\theta \to 0$.}
+\end{frame}}
+%---------------------------------------------------------------------------------------------------------
+% Дополнительный слайд без номера.
+{\setbeamertemplate{footline}{}
+\begin{frame}[t, noframenumbering]{Сравнение способов описания ковариаций}
+\justifying\sloppy
+Касательная проекция TSM сравнивается с классификатором MDM по ближайшему риманову среднему класса, лог-евклидовой проекцией $\operatorname{vec}_{\sqrt{2}}(\log \mathbf{R}_i)$ и евклидовой векторизацией $\operatorname{vec}_{\sqrt{2}}(\mathbf{R}_i)$.
+\par\medskip
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering{\small Синтетические данные, $h = 8$}\par\smallskip
+% Подпись панели (а) исходного рисунка закрыта белым прямоугольником.
+\begin{tikzpicture}
+\node[anchor=south west, inner sep=0] (im) {\includegraphics[width=0.86\linewidth, trim=0 0 232 0, clip]{figs/bk_methods_synth.pdf}};
+\begin{scope}[x={(im.south east)}, y={(im.north west)}]
+\fill[white] (0.48, 0.935) rectangle (0.59, 1.0);
+\end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering{\small ЭЭГ девяти пациентов, 22 канала}\par\smallskip
+\begin{tikzpicture}
+\node[anchor=south west, inner sep=0] (im) {\includegraphics[width=0.86\linewidth, trim=0 0 237 0, clip]{figs/bk_methods_eeg.pdf}};
+\begin{scope}[x={(im.south east)}, y={(im.north west)}]
+\fill[white] (0.50, 0.935) rectangle (0.60, 1.0);
+\end{scope}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\takeaway{TSM не уступает MDM и превосходит евклидову векторизацию.}
+\end{frame}}
+%---------------------------------------------------------------------------------------------------------
+{\setbeamertemplate{footline}{}
+\begin{frame}[t, noframenumbering]{Алгоритм выделения масок активности}
+\justifying
+\textbf{Вход:} ряд $\mathbf{F}$ на пространственной сетке каналов, бинарный ряд стимула $\mathbf{u}$, параметры $k_s$, $\Delta t$, $h$.
+\begin{enumerate}
+\justifying
+    \item Сжатие: усреднение по пространственным ячейкам $k_s \times k_s \times k_s$, $\mathbf{F} \to \mathbf{V}$.
+    \item Z-нормализация рядов каналов и ряда стимула: $\mathbf{V} \to \mathring{\mathbf{V}}$, $\mathbf{u} \to \mathring{\mathbf{u}}$.
+    \item Кросс-корреляция каждого канала со стимулом при лаге $\Delta t$:
+    \[
+    \rho_{xyz} = \frac{1}{\mathcal{T}-1} \sum_{t} \mathring{u}(t)\, \mathring{V}_{xyz}(t + p_{\Delta t}), \qquad p_{\Delta t} = \lfloor \mu \Delta t \rfloor .
+    \]
+    \item Маска $\mathcal{M}$: единицы в $h$ каналах с наибольшим $\rho_{xyz}$.
+\end{enumerate}
+
+\medskip
+
+\shead{Статистически значимые области}
+Отдельно для каждого канала проверяется значимость корреляции его ряда с рядом стимула: критерий Кендалла, $H_0\colon \tau = 0$ против $H_1\colon \tau > 0$, с поправкой Холма на множественную проверку.
+\end{frame}}
+
+% Дополнительный слайд без номера.
+{\setbeamertemplate{footline}{}
+\begin{frame}[t, noframenumbering]{Корректность алгоритма выделения масок}
+\justifying
+Данные Haxby et al., ряд стимулов заменен случайным бинарным: выделенные области не связаны с активностью мозга и статистически не значимы.
+\medskip
+
+\begin{center}
+\includegraphics[height=4.1cm]{figs/bk_random_mask_1.png}\hspace{3mm}
+\includegraphics[height=4.1cm]{figs/bk_random_mask_2.png}\hspace{3mm}
+\includegraphics[height=4.1cm]{figs/bk_random_mask_3.png}
+\end{center}
+\medskip
+
+\takeaway{Алгоритм выделяет области, связанные со стимулом, а не случайные артефакты записи.}
+\end{frame}}
+%---------------------------------------------------------------------------------------------------------
+% Дополнительный слайд без номера.
+% {\setbeamertemplate{footline}{}
+% \begin{frame}[t, noframenumbering]{Методы восстановления отсутствующих каналов}
+% \justifying
+% Запись второй модальности, индекс модальности опущен, $\mathbf{F} \in \mathbb{R}^{K \times \mathcal{T}}$, маска наблюдаемости $\mathbf{M}$, $\bar{\mathbf{M}} = \mathbf{1} - \mathbf{M}$, $\mathbf{F}_{\mathrm{obs}} = \mathbf{M} \odot \mathbf{F}$, расстояния между сенсорами $D_{kj}$.
+
+% \shead{Интерполяция по геометрии сенсоров}
+% Среднее по $n$ ближайшим наблюдаемым сенсорам $\mathcal{S}_k$:
+% \[
+% \widehat{\mathbf{f}}_k = \sum_{j \in \mathcal{S}_k} w_{kj}\, \mathbf{f}_j, \qquad
+% w_{kj} = \frac{D_{kj}^{-1}}{\sum_{l \in \mathcal{S}_k} D_{kl}^{-1}}.
+% \]
+
+% \shead{Вероятностное восстановление на основе согласования потоков}
+% Обучение поля $v_{\theta}$ на пути от шума $\boldsymbol{\varepsilon} \sim \mathcal{N}(\mathbf{0}, \mathbb{I})$ к данным:
+% \begin{gather*}
+% \mathbf{F}_t = \mathbf{M} \odot \mathbf{F} + \bar{\mathbf{M}} \odot \big( (1-t)\,\boldsymbol{\varepsilon} + t\,\mathbf{F} \big), \qquad t \sim \mathcal{U}[0,1], \\
+% \min_{\theta}\ \mathbb{E}\, \big\| \bar{\mathbf{M}} \odot \big( v_{\theta}(\mathbf{F}_t, t, \mathbf{F}_{\mathrm{obs}}, \mathbf{M}; \mathbf{D}) - (\mathbf{F} - \boldsymbol{\varepsilon}) \big) \big\|_F^2 . \\
+% \frac{d\mathbf{F}_t}{dt} = \bar{\mathbf{M}} \odot v_{\theta}(\mathbf{F}_t, t, \mathbf{F}_{\mathrm{obs}}, \mathbf{M}; \mathbf{D}), \qquad \mathbf{F}_0 = \mathbf{F}_{\mathrm{obs}} + \bar{\mathbf{M}} \odot \boldsymbol{\varepsilon}.
+% \end{gather*}
+% \takeaway{Независимые реализации $\boldsymbol{\varepsilon}$ дают ансамбль восстановлений, медиана которого служит оценкой, а разброс является мерой неопределенности.}
+% \end{frame}}
+%---------------------------------------------------------------------------------------------------------
+% Дополнительный слайд без номера.
+% {\setbeamertemplate{footline}{}
+% \begin{frame}[t, noframenumbering]{Восстановление отсутствующих каналов ЭЭГ}
+% \justifying
+% Монтаж из $K = 61$ электрода. Каждый канал скрывается и восстанавливается по остальным.
+% \begin{center}
+% \includegraphics[width=0.92\linewidth]{figs/bk_eeg_recovery.pdf}
+% \end{center}
+% \takeaway{Усреднение по соседям точнее нулевого заполнения и одного соседа; вероятностная модель точнее всех и оценивает неопределенность.}
+% \end{frame}}
+\end{document}
